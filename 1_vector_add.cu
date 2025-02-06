@@ -1,5 +1,10 @@
 /*
 A vector addition CUDA Kernel.
+
+Example:
+A = [1, 2, 3, 4, 5]
+B = [6, 7, 8, 9, 10]
+C = A + B = [7, 9, 11, 13, 15]
 */
 
 #include <cuda.h>
