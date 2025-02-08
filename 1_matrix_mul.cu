@@ -42,23 +42,7 @@ double get_time() {
   return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 //<<<< HELPER FUNCTIONS <<<<//
-void matmul_cpu_2(float *A, float *B, float *C, int m, int k, int n) {
 
-  for (int i = 0; i < m; i++) {
-
-    for (int j = 0; j < n; j++) {
-
-      float sum = 0.0f;
-
-      for (int l = 0; l < k; l++) {
-
-        sum += A[i * k + l] * B[l * n + j];
-      }
-
-      C[i * n + j] = sum;
-    }
-  }
-}
 // CPU matrix multiplication
 // (M x K) @ (K x N) -> (M x N)
 void matmul_cpu(const float *A, const float *B, float *C, int m, int k, int n) {
