@@ -22,10 +22,24 @@ C         = [[27, 30, 33],
 #include <stdio.h>
 #include <time.h>
 
-#define M 256 // # of rows in A
-#define K 512 // # of cols in A and rows in B
-#define N 256 // # of cols in B
+#define M 4 // # of rows in A
+#define K 2 // # of cols in A and rows in B
+#define N 4 // # of cols in B
 #define BLOCK_SIZE 2
+
+#undef PRINT_MATRIX
+#define PRINT_MATRIX(mat, rows, cols)                                          \
+  for (int i = 0; i < rows; i++) {                                             \
+    for (int j = 0; j < cols; j++)                                             \
+      printf("%8.3f ", mat[i * cols + j]);                                     \
+    printf("\n");                                                              \
+  }                                                                            \
+  printf("\n");
+
+// #define M 256 // # of rows in A
+// #define K 512 // # of cols in A and rows in B
+// #define N 256 // # of cols in B
+// #define BLOCK_SIZE 2
 
 //>>>> HELPER FUNCTIONS >>>>//
 // Initialize a matrix A with N random floats from 0 - 10
@@ -76,6 +90,30 @@ __global__ void matmul_gpu(const float *A, const float *B, float *C, int m,
   int row = blockIdx.y * blockDim.y + threadIdx.y;
   int col = blockIdx.x * blockDim.x + threadIdx.x;
 
+  printf("block(%u, %u) - thread(%u, %u) : (row=%u, col=%u)\n", blockIdx.x,
+         blockIdx.y, threadIdx.x, threadIdx.y, row, col);
+
+  if (row < m && col < n) {
+    float sum = 0.0f;
+    for (int l = 0; l < k; l++) {
+      sum += A[row * k + l] * B[l * n + col];
+    }
+
+    C[row * n + col] = sum;
+  }
+}
+
+// GPU matrix multiplication
+// (M x K) @ (K x N) -> (M x N)
+__global__ void matmul_gpu_2(const float *A, const float *B, float *C, int m,
+                             int k, int n) {
+  int tid = threadIdx.x + threadIdx.y * 2; // id of curr. thread
+  int row = blockIdx.y * BLOCK_SIZE + (tid / BLOCK_SIZE);
+  int col = blockIdx.x * BLOCK_SIZE + (tid % BLOCK_SIZE);
+
+  printf("block(%u, %u) - thread(%u, %u) : (row=%u, col=%u)\n", blockIdx.x,
+         blockIdx.y, threadIdx.x, threadIdx.y, row, col);
+
   if (row < m && col < n) {
     float sum = 0.0f;
     for (int l = 0; l < k; l++) {
@@ -122,10 +160,20 @@ int main() {
                      (M + BLOCK_SIZE - 1) / BLOCK_SIZE);
 
   // Benchmark GPU implementation
+  printf("Naive Kernel mem. access:\n");
   start_time = get_time();
   matmul_gpu<<<blocksPerGrid, threadsPerBlock>>>(d_A, d_B, d_C, M, K, N);
   end_time = get_time();
   double gpu_time = end_time - start_time;
+  cudaDeviceSynchronize();
+
+  // Benchmark GPU 2 implementation
+  printf("Coalesced Kernel mem. access:\n");
+  start_time = get_time();
+  matmul_gpu_2<<<blocksPerGrid, threadsPerBlock>>>(d_A, d_B, d_C, M, K, N);
+  end_time = get_time();
+  double gpu_time_2 = end_time - start_time;
+  cudaDeviceSynchronize();
 
   // Benchmark CPU implementation
   start_time = get_time();
@@ -136,12 +184,15 @@ int main() {
   // Print Results
   printf("CPU time: %fms\n", cpu_time);
   printf("GPU time: %fms\n", gpu_time);
-  printf("Speedup: %fx\n", cpu_time / gpu_time);
+  printf("GPU 2 time: %fms\n", gpu_time_2);
+  printf("Speedup: %fx\n", cpu_time / gpu_time_2);
 
   // 3) Copy result data to host
   cudaMemcpy(h_C, d_C, size_C, cudaMemcpyDeviceToHost);
+  // printf("Result of Matrix Multiply: \n");
+  // PRINT_MATRIX(h_C, M, N);
 
-  // Free memory
+  //  Free memory
   free(h_A);
   free(h_B);
   free(h_C);
